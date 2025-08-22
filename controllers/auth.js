@@ -1,11 +1,12 @@
 const express = require('express');
 const jwt = require('jsonwebtoken');
-
-const router = express.Router();
+const { OAuth2Client } = require('google-auth-library');
 const bcrypt = require('bcrypt');
 
+const router = express.Router();
 const User = require('../models/user');
 
+const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const saltRounds = 12;
 
 router.post('/sign-up', async (req, res) => {
@@ -60,5 +61,43 @@ router.post('/sign-in', async (req, res, next) => {
     res.status(500).json({ err: err.message });
   }
 });
+
+router.post('/google', async (req, res) => {
+  try {
+    const { token } = req.body;
+
+    // Verify token with Google
+    const ticket = await client.verifyIdToken({
+      idToken: token,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+
+    // Find or create user
+    let user = await User.findOne({ googleId: payload.sub });
+
+    if (!user) {
+      user = await User.create({
+        username: payload.email,
+        googleId: payload.sub,
+      });
+    }
+
+    // Create our own JWT
+    const jwtPayload = {
+      username: user.username,
+      _id: user._id,
+    };
+
+    const jwtToken = jwt.sign(jwtPayload, process.env.JWT_SECRET);
+
+    res.status(200).json({ token: jwtToken });
+  } catch (err) {
+    console.error(err);
+    res.status(400).json({ err: 'Google login failed' });
+  }
+});
+
 
 module.exports = router;
