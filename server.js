@@ -1,49 +1,44 @@
 /* eslint-disable no-console */
-const dotenv = require('dotenv');
-
-dotenv.config();
-const express = require('express');
+require("dotenv").config();
+const express = require("express");
+const mongoose = require("mongoose");
+const cors = require("cors");
+const logger = require("morgan");
 
 const app = express();
-const mongoose = require('mongoose');
-const cors = require('cors');
-const logger = require('morgan');
 
-// Controllers
-const testJwtRouter = require('./controllers/test-jwt');
-const authRouter = require('./controllers/auth');
-const userRouter = require('./controllers/users');
+// controllers
+const testJwtRouter = require("./controllers/test-jwt");
+const authRouter = require("./controllers/auth");
+const userRouter = require("./controllers/users");
+const verifyToken = require("./middleware/verify-token");
 
-// Middleware
-const verifyToken = require('./middleware/verify-token');
-
-// DB Connection
+// connect DB
 mongoose.connect(process.env.MONGODB_URI);
-
-mongoose.connection.on('connected', () => {
+mongoose.connection.on("connected", () => {
   console.log(`Connected to MongoDB ${mongoose.connection.name}.`);
 });
 
-// MIDDLEWARE
-app.use(cors({
-  origin: [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173'
-  ],
-  credentials: true
-}));
-
+// middleware (order matters)
+const allowed = ["http://localhost:5173", "http://127.0.0.1:5173"];
+app.use(cors({ origin: allowed, credentials: true }));
 app.use(express.json());
-app.use(logger('dev'));
-
-// PUBLIC ROUTES
-app.use('/auth', authRouter);
-app.use('/test-jwt', testJwtRouter);
-
-// PROTECTED ROUTES
-app.use(verifyToken);
-app.use('/users', userRouter);
-
-app.listen(3000, () => {
-  console.log('The express app is ready!');
+app.use(logger("dev"));
+// ignore warning
+app.use((req, res, next) => {
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  res.setHeader("Cross-Origin-Embedder-Policy", "unsafe-none");
+  next();
 });
+
+
+// public routes
+app.use("/auth", authRouter);
+app.use("/test-jwt", testJwtRouter);
+
+// protected
+app.use(verifyToken);
+app.use("/users", userRouter);
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`API on :${PORT}`));
